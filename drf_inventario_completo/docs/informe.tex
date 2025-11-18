@@ -1,0 +1,297 @@
+\
+    \documentclass[conference]{IEEEtran}
+
+    \usepackage[spanish,es-nodecimaldot]{babel}
+    \usepackage[utf8]{inputenc}
+    \usepackage[T1]{fontenc}
+    \usepackage{graphicx}
+    \usepackage{hyperref}
+    \usepackage{amsmath}
+
+    \hypersetup{
+      colorlinks=true,
+      linkcolor=black,
+      urlcolor=blue,
+      citecolor=black
+    }
+
+    \title{Desarrollo de una API de Inventario utilizando Django REST Framework}
+
+    \author{
+    \IEEEauthorblockN{Emilio Quinde, Adrián Bravo, Pablo Correa}
+    \IEEEauthorblockA{
+    Unidad Académica de Informática, Ciencias de la Computación e Innovación Tecnológica (ICCIT)\\
+    Universidad Católica de Cuenca (UCACUE), Cuenca, Ecuador\\
+    Emails: emilio.quinde@est.ucacue.edu.ec, adrian.bravo@est.ucacue.edu.ec, pablo.correa@est.ucacue.edu.ec
+    }
+    }
+
+    \begin{document}
+    \maketitle
+
+    \begin{abstract}
+    Este documento describe el desarrollo de una mini aplicación backend para la gestión de inventario utilizando Django REST Framework (DRF). Se expone el proceso de elección de la plataforma, la configuración del entorno, la creación de los modelos y endpoints para categorías y productos, las pruebas realizadas desde la interfaz web de DRF y el despliegue en entorno local. Finalmente se discuten ventajas, desventajas y posibles líneas de trabajo futuro.
+    \end{abstract}
+
+    \begin{IEEEkeywords}
+    Django, Django REST Framework, API REST, Inventario, Backend, Python.
+    \end{IEEEkeywords}
+
+    \section{Introducción}
+    Las APIs REST permiten que el backend exponga datos y operaciones a aplicaciones web, móviles o de escritorio mediante las operaciones HTTP estándar. En el contexto del curso se pidió construir un backend usando una plataforma distinta a la utilizada normalmente en clase y documentar todo el proceso de desarrollo.
+
+    Para cumplir con este requerimiento se seleccionó Django REST Framework, una extensión del framework Django que simplifica la construcción de servicios web. En lugar de emplear alternativas como Express (Node.js) o FastAPI (Python), se optó por DRF debido a su fuerte integración con Django, su sistema de serialización y su interfaz navegable de pruebas.
+
+    \section{Elección de la plataforma}
+    Durante el curso se trabajó principalmente con otros frameworks. Para variar la experiencia tecnológica se decidió utilizar Django REST Framework.
+
+    \subsection{Características principales de DRF}
+    Algunas de las características más relevantes de DRF son:
+    \begin{itemize}
+        \item Serialización automática de modelos de Django a JSON.
+        \item Vistas basadas en clases que facilitan implementar operaciones CRUD.
+        \item Sistema de permisos y autenticación integrado.
+        \item Integración directa con el ORM de Django.
+    \end{itemize}
+
+    \subsection{Ventajas}
+    Entre las ventajas observadas se encuentran:
+    \begin{itemize}
+        \item Desarrollo rápido cuando ya se conocen los conceptos básicos de Django.
+        \item Interfaz navegable para probar los endpoints desde el navegador.
+        \item Arquitectura organizada en aplicaciones reutilizables.
+    \end{itemize}
+
+    \subsection{Desventajas}
+    También se identificaron algunas desventajas:
+    \begin{itemize}
+        \item Curva de aprendizaje mayor que en microframeworks como Flask.
+        \item Estructura de proyecto más pesada para proyectos muy pequeños.
+    \end{itemize}
+
+    \subsection{Casos de uso}
+    Django REST Framework se utiliza de forma habitual en:
+    \begin{itemize}
+        \item Sistemas administrativos internos.
+        \item Paneles de control con frontends en React o Vue.
+        \item APIs para aplicaciones móviles.
+    \end{itemize}
+
+    \section{Instalación y configuración}
+    El desarrollo se realizó en Windows utilizando PowerShell y un entorno virtual de Python.
+
+    \subsection{Creación del entorno}
+    Los pasos principales para crear el proyecto fueron:
+    \begin{verbatim}
+    mkdir drf_inventario_nuevo
+    cd drf_inventario_nuevo
+    python -m venv .venv
+    .venv\Scripts\activate
+    pip install django djangorestframework
+    django-admin startproject inventario .
+    python manage.py startapp api
+    \end{verbatim}
+
+    \subsection{Configuración de \texttt{settings.py}}
+    En el archivo \texttt{inventario/settings.py} se agregaron las aplicaciones necesarias:
+    \begin{verbatim}
+    INSTALLED_APPS = [
+        "django.contrib.admin",
+        "django.contrib.auth",
+        "django.contrib.contenttypes",
+        "django.contrib.sessions",
+        "django.contrib.messages",
+        "django.contrib.staticfiles",
+        "rest_framework",
+        "api",
+    ]
+    \end{verbatim}
+
+    También se habilitaron los \textit{hosts} permitidos para desarrollo y se mantuvo \texttt{DEBUG = True}.
+
+    \subsection{Rutas principales}
+    En \texttt{inventario/urls.py} se definió una vista raíz sencilla junto con las rutas de la API:
+    \begin{verbatim}
+    from django.contrib import admin
+    from django.urls import path, include
+    from django.http import JsonResponse
+
+    def api_root(request):
+        return JsonResponse({
+            "message": "API de Inventario con Django REST Framework funcionando",
+            "endpoints": ["/api/categories/",
+                          "/api/products/"]
+        })
+
+    urlpatterns = [
+        path("", api_root),
+        path("admin/", admin.site.urls),
+        path("api/", include("api.urls")),
+    ]
+    \end{verbatim}
+
+    \section{Creación de endpoints}
+    La API implementa tres operaciones principales: gestión de categorías de productos, gestión de productos asociados a una categoría y actualización de stock.
+
+    \subsection{Modelos}
+    En \texttt{api/models.py} se definieron los modelos:
+    \begin{verbatim}
+    class Category(models.Model):
+        name = models.CharField(max_length=100,
+                                unique=True)
+        description = models.TextField(
+            blank=True, null=True
+        )
+
+        def __str__(self):
+            return self.name
+
+    class Product(models.Model):
+        category = models.ForeignKey(
+            Category,
+            on_delete=models.CASCADE,
+            related_name="products",
+        )
+        name = models.CharField(max_length=150)
+        description = models.TextField(
+            blank=True, null=True
+        )
+        price = models.DecimalField(
+            max_digits=8, decimal_places=2
+        )
+        stock = models.PositiveIntegerField(
+            default=0
+        )
+        active = models.BooleanField(default=True)
+
+        def __str__(self):
+            return self.name
+    \end{verbatim}
+
+    \subsection{Serializadores}
+    Para transformar los modelos a JSON se usaron los serializadores en \texttt{api/serializers.py}:
+    \begin{verbatim}
+    class CategorySerializer(serializers.ModelSerializer):
+        class Meta:
+            model = Category
+            fields = ["id", "name", "description"]
+
+    class ProductSerializer(serializers.ModelSerializer):
+        category_name = serializers.ReadOnlyField(
+            source="category.name"
+        )
+
+        class Meta:
+            model = Product
+            fields = [
+                "id", "name", "description",
+                "price", "stock", "active",
+                "category", "category_name",
+            ]
+    \end{verbatim}
+
+    \subsection{Vistas y lógica}
+    Las vistas se implementaron usando vistas genéricas de DRF y una vista basada en función para actualizar el stock:
+    \begin{verbatim}
+    class CategoryListCreate(generics.ListCreateAPIView):
+        queryset = Category.objects.all()
+        serializer_class = CategorySerializer
+
+    class ProductListCreate(generics.ListCreateAPIView):
+        queryset = Product.objects.all()
+        serializer_class = ProductSerializer
+
+        def get_queryset(self):
+            queryset = super().get_queryset()
+            category_id = self.request.query_params.get(
+                "category"
+            )
+            if category_id:
+                queryset = queryset.filter(
+                    category_id=category_id
+                )
+            return queryset
+
+    @api_view(["PATCH"])
+    def update_stock(request, pk):
+        ...
+    \end{verbatim}
+
+    \subsection{Rutas de la API}
+    Finalmente, en \texttt{api/urls.py} se configuraron las rutas públicas:
+    \begin{verbatim}
+    urlpatterns = [
+        path("categories/",
+             CategoryListCreate.as_view(),
+             name="category-list"),
+        path("products/",
+             ProductListCreate.as_view(),
+             name="product-list"),
+        path("stocks/<int:pk>/",
+             update_stock,
+             name="update-stock"),
+    ]
+    \end{verbatim}
+
+    \section{Pruebas de funcionamiento}
+    Para probar el proyecto se ejecutaron las migraciones y se levantó el servidor:
+    \begin{verbatim}
+    python manage.py makemigrations
+    python manage.py migrate
+    python manage.py runserver
+    \end{verbatim}
+
+    Desde el navegador se verificaron los endpoints:
+    \begin{itemize}
+        \item \texttt{/} – mensaje de bienvenida de la API.
+        \item \texttt{/api/categories/} – lista y creación de categorías.
+        \item \texttt{/api/products/} – lista y creación de productos.
+        \item \texttt{/api/products/?category=1} – filtro por categoría.
+        \item \texttt{/api/stocks/1/} – actualización de stock mediante \texttt{PATCH}.
+    \end{itemize}
+
+    \section{Despliegue y verificación de accesibilidad}
+    El despliegue se realizó en entorno local utilizando el servidor de desarrollo de Django. En la consola se observó que no había errores y que el servidor estaba escuchando en \texttt{127.0.0.1:8000}. Al acceder a los endpoints se obtuvieron respuestas JSON válidas y la interfaz HTML de DRF.
+
+    \section{Evidencias}
+    Para el informe final se recomiendan las siguientes capturas, que pueden incluirse como figuras:
+
+    \begin{itemize}
+        \item Terminal con el comando \texttt{python manage.py runserver}.
+        \item Navegador en la ruta raíz de la API.
+        \item Interfaz de DRF para \texttt{/api/categories/}.
+        \item Interfaz de DRF para \texttt{/api/products/}.
+    \end{itemize}
+
+    A modo de ejemplo, se pueden colocar las figuras usando:
+    \begin{verbatim}
+    \begin{figure}[h]
+      \centering
+      \includegraphics[width=0.45\textwidth]{figs/runserver.png}
+      \caption{Ejecución del servidor de desarrollo.}
+    \end{figure}
+    \end{verbatim}
+
+    \section{Conclusiones}
+    El uso de Django REST Framework permitió desarrollar una API REST funcional sin necesidad de configurar manualmente la serialización, el enrutamiento o una interfaz de pruebas. En comparación con otros frameworks usados en clase, DRF ofrece una fuerte integración con el ORM de Django y una interfaz navegable que facilita la validación de los endpoints.
+
+    El trabajo cumplió con los objetivos planteados: utilizar una plataforma distinta a la vista en clase, investigar sus características, implementar recursos para categorías y productos, probar el funcionamiento desde el navegador y documentar el proceso completo.
+
+    \section*{Trabajo futuro}
+    Como línea de trabajo futuro se proponen las siguientes mejoras:
+    \begin{itemize}
+        \item Incorporar autenticación con tokens o JWT para proteger los endpoints.
+        \item Añadir paginación y búsqueda avanzada en la lista de productos.
+        \item Publicar la API en una plataforma en la nube como Render o Railway.
+    \end{itemize}
+
+    \begin{thebibliography}{1}
+    \bibitem{drf}
+    Django REST Framework. Disponible en: \url{https://www.django-rest-framework.org/}
+    \bibitem{django}
+    Django Project. Disponible en: \url{https://www.djangoproject.com/}
+    \bibitem{python}
+    Python Software Foundation. Disponible en: \url{https://www.python.org/}
+    \end{thebibliography}
+
+    \end{document}
